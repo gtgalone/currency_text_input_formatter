@@ -308,7 +308,8 @@ class CurrencyTextInputFormatter extends TextInputFormatter {
 
     final bool isNegative = enableNegative && newValue.text.startsWith('-');
 
-    String newText = newValue.text.replaceAll(RegExp('[^0-9]'), '');
+    String newText =
+        _toAsciiDigits(newValue.text).replaceAll(RegExp('[^0-9]'), '');
 
     // If the user wants to remove a digit, but the last character of the
     // formatted text is not a digit (for example, "1,00 €"), we need to remove
@@ -359,12 +360,15 @@ class CurrencyTextInputFormatter extends TextInputFormatter {
     if (cursor < 0 || cursor > newValue.text.length) {
       return _newString.length;
     }
-    int digitsRight = _digit.allMatches(newValue.text.substring(cursor)).length;
+    int digitsRight = _digit
+        .allMatches(_toAsciiDigits(newValue.text.substring(cursor)))
+        .length;
     if (digitsRight == 0) {
       return _newString.length;
     }
-    for (int i = _newString.length - 1; i >= 0; i--) {
-      if (_digit.hasMatch(_newString[i]) && --digitsRight == 0) {
+    final String newString = _toAsciiDigits(_newString);
+    for (int i = newString.length - 1; i >= 0; i--) {
+      if (_digit.hasMatch(newString[i]) && --digitsRight == 0) {
         return i;
       }
     }
@@ -373,9 +377,22 @@ class CurrencyTextInputFormatter extends TextInputFormatter {
 
   static final RegExp _digit = RegExp('[0-9]');
 
-  static bool _lastCharacterIsDigit(String text) {
+  bool _lastCharacterIsDigit(String text) {
     final String lastChar = text.substring(text.length - 1);
-    return RegExp('[0-9]').hasMatch(lastChar);
+    return _digit.hasMatch(_toAsciiDigits(lastChar));
+  }
+
+  // NumberFormat writes the digits of the locale, for example in fa or bn.
+  // The length of the text doesn't change.
+  String _toAsciiDigits(String text) {
+    final int zero = format.symbols.ZERO_DIGIT.codeUnitAt(0);
+    if (zero == 0x30) {
+      return text;
+    }
+    return String.fromCharCodes(text.codeUnits.map(
+      (int unit) =>
+          unit >= zero && unit <= zero + 9 ? unit - zero + 0x30 : unit,
+    ));
   }
 
   /// Get String type value with format such as `$ 2,000.00`
@@ -398,7 +415,8 @@ class CurrencyTextInputFormatter extends TextInputFormatter {
       _isNegative = false;
     }
 
-    final String newText = value.replaceAll(RegExp('[^0-9]'), '');
+    final String newText =
+        _toAsciiDigits(value).replaceAll(RegExp('[^0-9]'), '');
     _formatter(newText);
     return _newString;
   }
